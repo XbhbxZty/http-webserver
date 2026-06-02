@@ -1,0 +1,7 @@
+build/
+build-win/
+.vs/
+*.o
+*.obj
+*.exe
+*.log
