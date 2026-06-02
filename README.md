@@ -1,153 +1,221 @@
-# Kama-HTTPServer
+# http-webserver
 
-> **本项目目前只在[知识星球](https://programmercarl.com/other/kstar.html)答疑并维护**。
+这是我的 C++ HTTP 服务框架学习与实践项目。项目基于 Muduo 的事件驱动网络模型，实现了一套可复用的 HTTP 服务端基础设施，并提供了一个在线五子棋应用作为完整示例。
 
-这次带大家用C++开发一个 HTTP服务框架！
+我将这个仓库用于梳理 Linux 网络编程、HTTP 报文处理、路由分发、Session 管理、数据库连接池、Redis 降级恢复和 HTTPS 等知识点。当前项目面向 Linux 环境开发和运行，推荐在 Ubuntu 虚拟机中完成编译、调试与部署。
 
-大家可以就会问，这和webserver 有啥区别？
+> 本仓库基于 KamaCoder 的 Kama-HTTPServer 学习项目整理和实践，仅用于个人学习。原项目介绍可参考 [KamaCoder 知识星球](https://programmercarl.com/other/kstar.html)。
 
-为了让大家更清楚的理解，我画一个图：：
+## 功能概览
 
-<div align="center"><img src='https://file1.kamacoder.com/i/algo/20250303104806.png' width=500 alt=''></img></div>
+### HTTP 服务框架
 
-webserver项目 一般是教你从 socket 开始写最终能够实现一个简单的 HTTP 访问和响应就算是结束了。
+- 基于 Muduo `TcpServer` 和 `EventLoop` 处理并发连接
+- 使用状态机增量解析 HTTP 请求行、请求头和请求体
+- 封装 `HttpRequest` 与 `HttpResponse`
+- 支持静态路由和形如 `/users/:id` 的动态路由
+- 支持处理器对象和回调函数两种路由注册方式
+- 提供中间件链，并内置 CORS 中间件
+- 支持 Cookie Session 管理
+- 封装 OpenSSL，为 HTTPS 扩展提供基础能力
 
-也就是 **WebServer 这个项目的工作重点在于实现一个网络通信框架**。
+### 数据存储
 
-HTTP 服务框架项目的**重点在于应用层部分的实现**。
+- 使用 MySQL 保存注册用户
+- 实现 MySQL 连接池和连接健康检查
+- 使用 Redis 持久化 Session 和在线状态
+- Redis 不可用时自动降级到内存存储
+- Redis 恢复后定时重连，并同步待处理的 Session 和在线状态
 
-这次我们做的项目 可以作为 webserver 的进阶版，如果做过webserver的话，做本项目会很丝滑，如果没有webserver基础，做本项目会有些难度。
+### 五子棋示例应用
 
-**值得一提的是，该http服务框架项目自带 八股文属性**
+- 用户注册、登录和退出
+- 基于 Session 的登录状态校验
+- 在线用户数、历史峰值和注册用户数统计
+- 人机五子棋对局、落子和重新开始
+- 静态页面预加载和内存缓存
 
-这个项目做下来，你会发现 自己背的 网络八股、数据库八股，和C++八股 都用上了，**真正达到活学活用**！
+## 项目结构
 
-在项目专栏里，本项目涉及到的八股文都给大家列出来了：
+```text
+.
+├── HttpServer/                    # 可复用的 HTTP 服务框架
+│   ├── include/
+│   │   ├── http/                  # 请求、响应、上下文和服务器
+│   │   ├── middleware/            # 中间件与 CORS
+│   │   ├── router/                # 路由分发
+│   │   ├── session/               # Session 管理与存储
+│   │   ├── ssl/                   # OpenSSL 封装
+│   │   └── utils/                 # MySQL、Redis 和通用工具
+│   └── src/
+├── WebApps/
+│   └── GomokuServer/              # 基于框架实现的五子棋应用
+│       ├── include/
+│       ├── resource/              # HTML 页面
+│       └── src/
+├── ARCHITECTURE_FLOW.md           # 架构与请求链路流程图
+├── CMakeLists.txt
+└── README.md
+```
 
-<div align="center"><img src='https://file1.kamacoder.com/i/algo/20250303110015.png' width=500 alt=''></img></div>
+更完整的模块关系、请求处理时序和路由分发表见 [ARCHITECTURE_FLOW.md](./ARCHITECTURE_FLOW.md)。
 
-## 什么是 HTTP 框架？
+## 环境要求
 
-HTTP 框架是一种软件库，旨在简化 Web 应用程序和服务的开发。
+推荐环境：
 
-它提供了一种结构化的方法来处理 HTTP 请求和响应，管理路由，并通常包括会话管理、安全性和数据处理的工具。
+- Ubuntu 24.04 LTS
+- C++17
+- CMake 3.10 或更高版本
+- Muduo
+- OpenSSL
+- MySQL Server、MySQL Connector/C++ 和 MySQL Client
+- nlohmann/json
+- hiredis 与 Redis Server，可选但推荐安装
 
-HTTP 框架抽象了网络通信的复杂性，使开发人员能够专注于构建应用程序逻辑。
+Redis 属于可选依赖。缺少 hiredis 或 Redis 服务暂时不可用时，项目仍可以使用进程内存保存 Session。MySQL 是用户注册和登录功能的必要依赖。
 
-## 为什么要实现 HTTP 框架？
+## Ubuntu 虚拟机部署
 
-1. 效率：通过提供可重用的组件和抽象，HTTP 框架减少了开发人员需要编写的样板代码，从而加快了开发过程。
-2. 可扩展性：框架通常内置支持处理多个并发请求，使构建可扩展的应用程序变得更加容易。
-3. 可维护性：结构良好的框架强制执行最佳实践和设计模式，使代码库更易于维护和扩展。
-4. 安全性：框架通常包括安全功能，如输入验证、输出编码以及防止常见漏洞（如 SQL 注入和跨站脚本攻击）。
-5. 社区和支持：流行的框架拥有庞大的社区和丰富的文档，为开发人员提供支持和资源。
+### 1. 克隆仓库
 
-## 项目概述
+```bash
+mkdir -p ~/src
+cd ~/src
+git clone https://github.com/XbhbxZty/http-webserver.git
+cd http-webserver
+```
 
-该项目是一个使用 Muduo 库构建的 HTTP 框架，Muduo 是一个用于高性能网络应用的 C++ 网络库。
+### 2. 安装系统依赖
 
-该框架旨在高效处理 HTTP 请求和响应，为构建 Web 应用程序提供基础。
+```bash
+sudo apt update
+sudo apt install -y \
+  build-essential cmake git libboost-dev \
+  libssl-dev libmysqlcppconn-dev default-libmysqlclient-dev \
+  nlohmann-json3-dev libhiredis-dev \
+  mysql-server redis-server
 
-### 关键组件
+sudo systemctl enable --now mysql redis-server
+```
 
-1. HttpRequest 和 HttpResponse：这些类封装了 HTTP 请求和响应的细节。HttpRequest 处理 HTTP 方法、头部和主体内容的解析，而 HttpResponse 管理 HTTP 响应的构建，包括状态码、头部和主体内容的设置。
-2. HttpContext：该类管理 HTTP 请求在处理过程中的状态。它跟踪解析状态并存储 HttpRequest 对象，确保请求的完整性和一致性。
-3. HttpServer：作为框架的核心，HttpServer 负责接受连接、读取请求和发送响应。它使用 Muduo 库的高效事件驱动架构来处理网络通信，支持高并发和低延迟。
-4. 路由和处理器：框架支持根据请求路径和方法将请求路由到特定的处理器。处理器负责处理请求并生成适当的响应，支持动态路由和中间件功能。
-5. 日志记录和错误处理：框架包括日志记录功能以跟踪请求处理，并提供错误处理机制以优雅地管理异常和无效请求。通过详细的日志记录和错误报告，开发者可以快速定位和解决问题。
-6. 会话管理：支持用户会话的创建、维护和销毁，确保用户状态的一致性和安全性。
-7. 中间件支持：允许开发者在请求处理的各个阶段插入自定义逻辑，增强系统的灵活性和可扩展性。
+如果系统提示找不到部分软件包，可以先启用 Ubuntu `universe` 软件源：
 
-### 工作原理
+```bash
+sudo add-apt-repository universe
+sudo apt update
+```
 
-1. 请求解析：传入的 HTTP 请求由 HttpContext 类解析，提取方法、路径、头部和主体。解析后的请求被传递给路由系统。
-2. 路由：根据请求路径和方法，框架将请求路由到适当的处理器。路由系统支持静态和动态路径匹配，确保请求被正确处理。
-3. 响应生成：处理器处理请求并生成 HttpResponse，然后将其发送回客户端。响应生成过程包括设置状态码、头部和主体内容。
-4. 连接管理：框架使用 Muduo 的事件驱动架构管理连接，使其能够高效地处理多个并发连接。通过非阻塞 I/O 和多线程支持，系统能够在高负载下保持稳定。
-5. 安全通信：通过集成 OpenSSL，框架支持 HTTPS，确保数据传输的安全性和完整性。
+### 3. 编译并安装 Muduo
 
-### 未来增强
+```bash
+cd ~/src
+git clone https://github.com/chenshuo/muduo.git
+cd muduo
 
-* 模板渲染：添加支持渲染 HTML 模板以简化动态网页的创建。通过模板引擎，开发者可以轻松生成动态内容，提高开发效率。
-* WebSocket 支持：扩展框架以支持 WebSocket 连接，实现实时通信。WebSocket 的引入将增强应用的互动性和响应速度，适用于聊天应用、实时更新等场景。
-* 身份验证和授权：集成 OAuth 和 JWT 等认证方式，增强系统的安全性和用户管理能力。
-* 负载均衡和分布式支持：通过引入负载均衡策略和分布式架构，提升系统的可扩展性和可靠性，支持大规模应用的部署。
+cmake -S . -B build \
+  -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_INSTALL_PREFIX=/usr/local
+cmake --build build -j"$(nproc)"
+sudo cmake --install build
+sudo ldconfig
+```
 
-### 项目难点
+### 4. 初始化 MySQL
 
-* 请求解析的准确性：解析HTTP请求时，需要准确地解析请求行、头部和主体，任何解析错误都可能导致请求处理失败或安全漏洞
-* 继承和多态技术：完成URI到处理器的绑定。
-* 灵活的路由机制：框架需要提供灵活的路由机制，以便根据请求路径和方法将请求路由到正确的处理器。
-* 模块化设计：框架应采用模块化设计，以便于扩展和维护。新功能或组件应能方便地集成到现有框架中。
-* 动态路由：支持基于 URL 模式的动态路由（例如，支持 /users/:id 这样的路径）。
-* 会话支持：实现会话管理，支持用户登录状态的保持。持久化存储：支持将会话数据存储在数据库或内存中。
-* 数据库集成：
-  * 数据库连接池：实现数据库连接池，提高数据库访问效率。
-  * ORM 支持：集成一个轻量级的 ORM，简化数据库操作。
-* 路由中间件：允许在请求到达最终处理器之前进行预处理（例如，身份验证、日志记录）。
-* 常用中间件：提供一些常用的中间件，如 CORS 处理、请求限流、压缩（gzip）等。
+当前示例代码在 `WebApps/GomokuServer/src/GomokuServer.cpp` 中连接本机 MySQL。为了避免让应用直接使用 MySQL `root` 用户，建议创建专用账号：
 
-**这些重难点反映了在设计和实现 HTTP 框架时需要考虑的关键问题**。
+```bash
+sudo mysql
+```
 
-解决这些问题需要深入理解 HTTP 协议、网络编程和系统设计等方面的知识。
+```sql
+CREATE DATABASE IF NOT EXISTS Gomoku CHARACTER SET utf8mb4;
 
-通过合理的架构设计和代码实现，可以有效地应对这些挑战。
+CREATE USER IF NOT EXISTS 'gomoku'@'127.0.0.1'
+IDENTIFIED BY 'replace-with-a-password';
 
-## 项目精讲
+GRANT ALL PRIVILEGES ON Gomoku.* TO 'gomoku'@'127.0.0.1';
+FLUSH PRIVILEGES;
 
+USE Gomoku;
 
-该项目的专栏是[知识星球](https://programmercarl.com/other/kstar.html)录友专享的。
+CREATE TABLE IF NOT EXISTS users (
+    id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    username VARCHAR(255) NOT NULL UNIQUE,
+    password VARCHAR(255) NOT NULL
+);
+```
 
-项目专栏依然是将 「简历写法」给大家列出来了，大家学完就可以参考这个来写简历：
+随后将 `WebApps/GomokuServer/src/GomokuServer.cpp` 中的数据库账号和密码改为刚刚创建的账号。当前配置仅适合本地学习环境，后续计划改为从环境变量读取。
 
-给出一般写法，适用于 基础不太好的录友写：
-<div align="center"><img src='https://file1.kamacoder.com/i/algo/20250303105614.png' width=500 alt=''></img></div>
+### 5. 编译项目
 
-给出高阶写法，适用于 想冲刺大厂的录友写：
+```bash
+cd ~/src/http-webserver
+cmake -S . -B build
+cmake --build build -j"$(nproc)"
+```
 
-<div align="center"><img src='https://file1.kamacoder.com/i/algo/20250303105720.png' width=500 alt=''></img></div>
+### 6. 启动服务
 
-做完该项目，面试中大概率会有哪些面试问题，以及如何回答，也列出好了：
+```bash
+cd ~/src/http-webserver/build
+./simple_server -p 8080
+```
 
-<div align="center"><img src='https://file1.kamacoder.com/i/algo/20250303105751.png' width=500 alt=''></img></div>
+浏览器访问：
 
-专栏中的项目面试题都掌握的话，这个项目在面试中基本没问题。
+```text
+http://<虚拟机 IP>:8080
+```
 
-很多录友在做项目的时候，把项目运行起来 就是第一大难点！
+程序需要从 `build/` 目录启动，因为示例应用当前使用相对于构建目录的路径读取 `WebApps/GomokuServer/resource/` 下的 HTML 文件。
 
-本项目运行起来 需要依赖的环境很多，所以我给大家准备的 自动化环境配置脚本， **项目运行环境，一键配置！ 不需要大家去处理环境问题了**：
+如果虚拟机启用了防火墙，需要开放端口：
 
-<div align="center"><img src='https://file1.kamacoder.com/i/algo/20250303110239.png' width=500 alt=''></img></div>
+```bash
+sudo ufw allow 8080/tcp
+```
 
-这个脚本运行 都是需要 20 - 30分钟的样子，可以感受一下 如何手动配置环境有多复杂。
+## 常用路由
 
-本项目分为六大模块， 分别是：报文解析模块、路由模块、会话管理模块、中间件模块、数据连接池模块、HTTPS模块：
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| `GET` | `/`、`/entry` | 入口页面 |
+| `POST` | `/register` | 用户注册 |
+| `POST` | `/login` | 用户登录 |
+| `POST` | `/user/logout` | 用户退出 |
+| `GET` | `/menu` | 登录后菜单 |
+| `GET` | `/aiBot/start` | 进入人机对局 |
+| `POST` | `/aiBot/move` | 提交一次落子 |
+| `GET` | `/aiBot/restart` | 重新开始对局 |
+| `GET` | `/backend` | 后台统计页面 |
+| `GET` | `/backend_data` | 后台统计 JSON 数据 |
 
-<div align="center"><img src='https://file1.kamacoder.com/i/algo/20250303110529.png' width=500 alt=''></img></div>
+## 日常同步
 
-<div align="center"><img src='https://file1.kamacoder.com/i/algo/20250303110606.png' width=500 alt=''></img></div>
+我在 Windows 上修改源码后，通过 Git 推送到远程仓库：
 
-当然项目专栏会对本项目代码做详细的讲解：
+```powershell
+git add .
+git commit -m "Describe the change"
+git push
+```
 
-<div align="center"><img src='https://file1.kamacoder.com/i/algo/20250303110703.png' width=500 alt=''></img></div>
+在 Ubuntu 虚拟机中拉取更新并重新编译：
 
-本项目作为http服务框架，我们还为大家在本框架下 开发了一个小例子，在线五子棋： （注意五子棋不是本项目重点，仅仅是基于本项目给大家举一个开发例子）
+```bash
+cd ~/src/http-webserver
+git pull
+cmake --build build -j"$(nproc)"
+```
 
-<div align="center"><img src='https://file1.kamacoder.com/i/algo/20250303110852.png' width=500 alt=''></img></div>
+## 当前改进方向
 
-
-给出框架的优化思路：
-
-<div align="center"><img src='https://file1.kamacoder.com/i/algo/20250303111039.png' width=500 alt=''></img></div>
-
-## 答疑
-
-本项目在[知识星球](https://programmercarl.com/other/kstar.html)里为 文字专栏形式，大家不用担心，看不懂，星球里每个项目有专属答疑群，任何问题都可以在群里问，都会得到解答：
-
-![](https://file1.kamacoder.com/i/web/2025-09-26_11-30-13.jpg)
-
-
-## 获取本项目专栏
-
-**本文档仅为星球内部专享，大家可以加入[知识星球](https://programmercarl.com/other/kstar.html)里获取，在星球置顶一**。
+- 将数据库地址、账号和密码迁移到环境变量或配置文件
+- 补充数据库初始化脚本和自动化部署脚本
+- 为 HTTP 解析、路由和 Session 存储增加自动化测试
+- 完善 HTTPS 启用方式和证书配置说明
+- 对注册流程中的 SQL 拼接进行参数化改造
 
