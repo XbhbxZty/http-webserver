@@ -100,8 +100,8 @@ void LoginHandler::handle(const http::HttpRequest &req, http::HttpResponse *resp
 int LoginHandler::queryUserId(const std::string &username, const std::string &password)
 {
     std::string sql = "SELECT id FROM users WHERE username = ? AND password = ?";
-    sql::ResultSet* res = mysqlUtil_.executeQuery(sql, username, password);
-    if (res->next())
+    auto res = mysqlUtil_.executeQuery(sql, username, password);
+    if (res && res->next())
     {
         return res->getInt("id");
     }

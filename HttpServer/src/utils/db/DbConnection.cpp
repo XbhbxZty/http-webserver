@@ -56,25 +56,26 @@ DbConnection::~DbConnection()
     LOG_INFO << "Database connection closed";
 }
 
-bool DbConnection::ping() 
+bool DbConnection::ping()
 {
-    try 
+    std::lock_guard<std::mutex> lock(mutex_);
+    try
     {
-        // 不使用 getStmt，直接创建新的语句
         std::unique_ptr<sql::Statement> stmt(conn_->createStatement());
         std::unique_ptr<sql::ResultSet> rs(stmt->executeQuery("SELECT 1"));
         return true;
-    } 
-    catch (const sql::SQLException& e) 
+    }
+    catch (const sql::SQLException& e)
     {
         LOG_ERROR << "Ping failed: " << e.what();
         return false;
     }
 }
 
-bool DbConnection::isValid() 
+bool DbConnection::isValid()
 {
-    try 
+    std::lock_guard<std::mutex> lock(mutex_);
+    try
     {
         if (!conn_) return false;
         std::unique_ptr<sql::Statement> stmt(conn_->createStatement());

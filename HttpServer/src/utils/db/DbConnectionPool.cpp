@@ -36,16 +36,21 @@ void DbConnectionPool::init(const std::string& host,
     LOG_INFO << "Database connection pool initialized with " << poolSize << " connections";
 }
 
-DbConnectionPool::DbConnectionPool() 
+DbConnectionPool::DbConnectionPool()
 {
     checkThread_ = std::thread(&DbConnectionPool::checkConnections, this);
-    checkThread_.detach();
+    // 不再 detach，析构时通过 running_ 通知并 join
 }
 
-DbConnectionPool::~DbConnectionPool() 
+DbConnectionPool::~DbConnectionPool()
 {
+    running_ = false;
+    if (checkThread_.joinable())
+    {
+        checkThread_.join();
+    }
     std::lock_guard<std::mutex> lock(mutex_);
-    while (!connections_.empty()) 
+    while (!connections_.empty())
     {
         connections_.pop();
     }
@@ -107,48 +112,52 @@ std::shared_ptr<DbConnection> DbConnectionPool::createConnection()
 }
 
 // 修改检查连接的函数
-void DbConnectionPool::checkConnections() 
+void DbConnectionPool::checkConnections()
 {
-    while (true) 
+    while (running_)
     {
-        try 
+        try
         {
             std::vector<std::shared_ptr<DbConnection>> connsToCheck;
             {
                 std::unique_lock<std::mutex> lock(mutex_);
-                if (connections_.empty()) 
+                if (connections_.empty())
                 {
                     std::this_thread::sleep_for(std::chrono::seconds(1));
                     continue;
                 }
-                
+
                 auto temp = connections_;
-                while (!temp.empty()) 
+                while (!temp.empty())
                 {
                     connsToCheck.push_back(temp.front());
                     temp.pop();
                 }
             }
-            
+
             // 在锁外检查连接
-            for (auto& conn : connsToCheck) 
+            for (auto& conn : connsToCheck)
             {
-                if (!conn->ping()) 
+                if (!conn->ping())
                 {
-                    try 
+                    try
                     {
                         conn->reconnect();
-                    } 
-                    catch (const std::exception& e) 
+                    }
+                    catch (const std::exception& e)
                     {
                         LOG_ERROR << "Failed to reconnect: " << e.what();
                     }
                 }
             }
-            
-            std::this_thread::sleep_for(std::chrono::seconds(60));
-        } 
-        catch (const std::exception& e) 
+
+            // 使用可被中断的 sleep
+            for (int i = 0; i < 60 && running_; ++i)
+            {
+                std::this_thread::sleep_for(std::chrono::seconds(1));
+            }
+        }
+        catch (const std::exception& e)
         {
             LOG_ERROR << "Error in check thread: " << e.what();
             std::this_thread::sleep_for(std::chrono::seconds(5));

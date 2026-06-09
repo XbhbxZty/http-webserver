@@ -1,6 +1,7 @@
  #pragma once
  #include "db/DbConnectionPool.h"
- 
+
+#include <memory>
 #include <string>
 
 namespace http
@@ -18,10 +19,11 @@ public:
     }
 
     template<typename... Args>
-    sql::ResultSet* executeQuery(const std::string& sql, Args&&... args)
+    http::db::QueryResult executeQuery(const std::string& sql, Args&&... args)
     {
         auto conn = http::db::DbConnectionPool::getInstance().getConnection();
-        return conn->executeQuery(sql, std::forward<Args>(args)...);
+        // conn 的生命周期由 QueryResult 管理，保证 ResultSet 存活期间连接不被归还
+        return conn->executeQuery(sql, std::move(conn), std::forward<Args>(args)...);
     }
 
     template<typename... Args>

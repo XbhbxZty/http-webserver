@@ -64,10 +64,10 @@ bool Router::route(const HttpRequest &req, HttpResponse *resp)
         if (method == req.method() && std::regex_match(pathStr, match, pathRegex))
         {
              // Extract path parameters and add them to the request
-            HttpRequest newReq(req); // 因为这里需要用这一次所以是可以改的
+            HttpRequest newReq(req);
             extractPathParameters(match, newReq);
 
-            callback(req, resp);
+            callback(newReq, resp);
             return true;
         }
     }
