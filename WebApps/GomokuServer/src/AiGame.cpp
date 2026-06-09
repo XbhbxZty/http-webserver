@@ -1,8 +1,5 @@
 #include "AiGame.h"
 
-#include <chrono>
-#include <thread>
-
 
 AiGame::AiGame(int userId)
     : gameOver_(false)
@@ -33,11 +30,12 @@ bool AiGame::humanMove(int x, int y)
 }
 
  // AI移动
-void AiGame::aiMove() 
+void AiGame::aiMove()
 {
     if (gameOver_ || isDraw()) return;
-    
-    std::this_thread::sleep_for(std::chrono::milliseconds(500)); // 添加500毫秒延时
+
+    // 延时已移除 — 阻塞事件循环线程会严重影响并发性能
+    // 如需模拟AI思考时间，请在客户端实现
     int x, y;
     // 获取AI的最佳移动位置
     std::tie(x, y) = getBestMove();

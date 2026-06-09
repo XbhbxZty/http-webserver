@@ -101,9 +101,9 @@ bool HttpContext::parseRequest(Buffer *buf, Timestamp receiveTime)
                 return true;
             }
 
-            // 只读取 Content-Length 指定的长度
+            // 只读取 Content-Length 指定的长度，使用移动语义避免双重复制
             std::string body(buf->peek(), buf->peek() + request_.contentLength());
-            request_.setBody(body);
+            request_.setBody(std::move(body));
 
             // 准确移动读指针
             buf->retrieve(request_.contentLength());

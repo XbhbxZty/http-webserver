@@ -10,12 +10,24 @@
 #include <muduo/base/Logging.h>
 #include "DbException.h"
 
-namespace http 
+namespace http
 {
-namespace db 
+namespace db
 {
 
-class DbConnection 
+// RAII 包装器：保证 ResultSet 存活期间 DbConnection 不被归还连接池。
+// MySQL Connector/C++ 1.x 默认使用 forward-only ResultSet，内部持有连接引用。
+struct QueryResult
+{
+    std::unique_ptr<sql::ResultSet> resultSet;
+    std::shared_ptr<class DbConnection> connection;  // 保持连接存活
+
+    sql::ResultSet* operator->() const { return resultSet.get(); }
+    sql::ResultSet& operator*()  const { return *resultSet; }
+    explicit operator bool()     const { return resultSet != nullptr; }
+};
+
+class DbConnection
 {
 public:
     DbConnection(const std::string& host, 
@@ -32,47 +44,55 @@ public:
     void reconnect();
     void cleanup();
 
+    // executeQuery：返回 QueryResult，它同时持有 ResultSet 和 DbConnection，
+    // 防止连接在 ResultSet 被消费前归还连接池导致 use-after-free。
+    // MySQL Connector/C++ 1.x 默认使用 forward-only ResultSet，内部持有连接引用。
     template<typename... Args>
-    sql::ResultSet* executeQuery(const std::string& sql, Args&&... args)
+    QueryResult executeQuery(const std::string& sql,
+                             std::shared_ptr<DbConnection> self,
+                             Args&&... args)
     {
         std::lock_guard<std::mutex> lock(mutex_);
-        try 
+        try
         {
-            // 直接创建新的预处理语句，不使用缓存
             std::unique_ptr<sql::PreparedStatement> stmt(
                 conn_->prepareStatement(sql)
             );
             bindParams(stmt.get(), 1, std::forward<Args>(args)...);
-            return stmt->executeQuery();
-        } 
-        catch (const sql::SQLException& e) 
+            std::unique_ptr<sql::ResultSet> result(stmt->executeQuery());
+            // PreparedStatement 由 unique_ptr 自动销毁，其析构函数发送
+            // COM_STMT_CLOSE 到 MySQL 服务端释放 prepared statement 资源
+            return QueryResult{std::move(result), std::move(self)};
+        }
+        catch (const sql::SQLException& e)
         {
             LOG_ERROR << "Query failed: " << e.what() << ", SQL: " << sql;
             throw DbException(e.what());
         }
     }
-    
+
     template<typename... Args>
     int executeUpdate(const std::string& sql, Args&&... args)
     {
         std::lock_guard<std::mutex> lock(mutex_);
-        try 
+        try
         {
-            // 直接创建新的预处理语句，不使用缓存
             std::unique_ptr<sql::PreparedStatement> stmt(
                 conn_->prepareStatement(sql)
             );
             bindParams(stmt.get(), 1, std::forward<Args>(args)...);
-            return stmt->executeUpdate();
-        } 
-        catch (const sql::SQLException& e) 
+            int result = stmt->executeUpdate();
+            // PreparedStatement 析构时自动释放服务端资源
+            return result;
+        }
+        catch (const sql::SQLException& e)
         {
             LOG_ERROR << "Update failed: " << e.what() << ", SQL: " << sql;
             throw DbException(e.what());
         }
     }
 
-    bool ping();  // 添加检测连接是否有效的方法
+    bool ping();  // 检测连接是否有效的方法
 private:
      // 辅助函数：递归终止条件
     void bindParams(sql::PreparedStatement*, int) {}

@@ -109,8 +109,8 @@ private:
     {
         std::string sql = "SELECT COUNT(*) as count FROM users";
 
-        sql::ResultSet* res = mysqlUtil_.executeQuery(sql);
-        if (res->next())
+        auto res = mysqlUtil_.executeQuery(sql);
+        if (res && res->next())
         {
             return res->getInt("count");
         }

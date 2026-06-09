@@ -46,12 +46,12 @@ int RegisterHandler::insertUser(const std::string &username, const std::string &
     // 判断用户是否存在，如果存在则返回-1，否则返回用户id
     if (!isUserExist(username))
     {
-        // 用户不存在，插入用户
-        std::string sql = "INSERT INTO users (username, password) VALUES ('" + username + "', '" + password + "')";
-        mysqlUtil_.executeUpdate(sql);
-        std::string sql2 = "SELECT id FROM users WHERE username = '" + username + "'";
-        sql::ResultSet* res = mysqlUtil_.executeQuery(sql2);
-        if (res->next())
+        // 用户不存在，插入用户（使用参数化查询防止SQL注入）
+        std::string sql = "INSERT INTO users (username, password) VALUES (?, ?)";
+        mysqlUtil_.executeUpdate(sql, username, password);
+        std::string sql2 = "SELECT id FROM users WHERE username = ?";
+        auto res = mysqlUtil_.executeQuery(sql2, username);
+        if (res && res->next())
         {
             return res->getInt("id");
         }
@@ -61,9 +61,9 @@ int RegisterHandler::insertUser(const std::string &username, const std::string &
 
 bool RegisterHandler::isUserExist(const std::string &username)
 {
-    std::string sql = "SELECT id FROM users WHERE username = '" + username + "'";
-    sql::ResultSet* res = mysqlUtil_.executeQuery(sql);
-    if (res->next())
+    std::string sql = "SELECT id FROM users WHERE username = ?";
+    auto res = mysqlUtil_.executeQuery(sql, username);
+    if (res && res->next())
     {
         return true;
     }

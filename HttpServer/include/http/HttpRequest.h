@@ -55,6 +55,7 @@ public:
     { return headers_; }
 
     void setBody(const std::string& body) { content_ = body; }
+    void setBody(std::string&& body) { content_ = std::move(body); }
     void setBody(const char* start, const char* end) 
     { 
         if (end >= start) 
